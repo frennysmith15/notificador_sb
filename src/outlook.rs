@@ -51,7 +51,7 @@ impl TemaAplicabilidad {
             }
         } else {
             Self {
-                etiqueta_estado: "&#9675;&nbsp; INFORMATIVA &bull; SIN IMPACTO DIRECTO",
+                etiqueta_estado: "&#9675;&nbsp; INFORMATIVA &bull; NO APLICA A AA&amp;P",
                 acento_superior: "#64748B",
                 badge_fondo: "#1E293B",
                 badge_borde: "#475569",
@@ -108,16 +108,26 @@ pub fn generar_html_ejecutivo(datos: &DatosCorreoNorma) -> String {
         ("#334155", "#F8FAFC", "#E2E8F0", "#475569")
     };
 
-    let total_deptos = datos.analisis.departamentos_impactados.len();
-    let etiqueta_conteo_deptos = if total_deptos == 0 {
-        "SIN ÁREAS AFECTADAS".to_string()
-    } else if total_deptos == 1 {
-        "1 ÁREA IDENTIFICADA".to_string()
+    let total_areas = datos.analisis.areas_dirigidas.len();
+    let etiqueta_conteo_areas = if total_areas == 0 {
+        "SIN ÁREAS DESTINATARIAS".to_string()
+    } else if total_areas == 1 {
+        "1 ÁREA DESTINATARIA".to_string()
     } else {
-        format!("{total_deptos} ÁREAS IDENTIFICADAS")
+        format!("{total_areas} ÁREAS DESTINATARIAS")
     };
 
-    let filas_deptos = construir_filas_departamentos(datos);
+    let filas_areas = construir_filas_areas(datos);
+    let filas_novedades = construir_lista_puntos(
+        &datos.analisis.novedades_exigencias,
+        "#0F766E",
+        "No se identificaron nuevas exigencias o lineamientos específicos en esta disposición.",
+    );
+    let filas_reiteraciones = construir_lista_puntos(
+        &datos.analisis.reiteraciones_modificaciones,
+        "#B45309",
+        "No se registran reiteraciones ni modificaciones sobre normativa previa.",
+    );
 
     let codigo_esc = escape_html(datos.codigo);
     let tipo_esc = escape_html(datos.tipo_documento);
@@ -125,8 +135,9 @@ pub fn generar_html_ejecutivo(datos: &DatosCorreoNorma) -> String {
     let fecha_esc = escape_html(datos.fecha_emision);
     let estatus_esc = escape_html(datos.estatus);
     let asunto_html = formatear_texto_html(datos.asunto);
-    let resumen_html = formatear_texto_html(&datos.analisis.resumen_ejecutivo);
-    let justificacion_html = formatear_texto_html(&datos.analisis.justificacion_aplicabilidad);
+    let introduccion_html = formatear_texto_html(&datos.analisis.introduccion);
+    let gobernanza_plazos_html =
+        formatear_texto_html(&datos.analisis.informaciones_gobernanza_plazos);
     let plazo_corto_esc = escape_html(&plazo_corto);
     let plazo_detalle_esc = escape_html(&plazo_detalle);
     let nota_adjunto_html = match datos.nombre_adjunto {
@@ -286,58 +297,18 @@ pub fn generar_html_ejecutivo(datos: &DatosCorreoNorma) -> String {
                 <tr><td height="18" style="height: 18px; font-size: 0; line-height: 0;">&nbsp;</td></tr>
               </table>
 
-              <!-- Tarjeta 2: Rejilla Adaptativa de 2 Columnas (Resumen Ejecutivo + Dictamen de Aplicabilidad) -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%;">
+              <!-- Sección 1: Introducción -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #FFFFFF; border: 1px solid #DCE3EC; border-top: 3px solid #1E3A8A; border-bottom: 3px solid #CBD5E1;">
                 <tr>
-                  <!-- Columna Izquierda: Resumen Ejecutivo -->
-                  <td class="col-stack" width="56%" valign="top" style="vertical-align: top;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #FFFFFF; border: 1px solid #DCE3EC; border-top: 3px solid #1E3A8A; border-bottom: 3px solid #CBD5E1;">
-                      <tr>
-                        <td style="padding: 12px 20px; background-color: #F8FAFC; border-bottom: 1px solid #E2E8F0;">
-                          <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.1px; color: #1E3A8A; font-weight: bold;">
-                            Resumen Ejecutivo
-                          </div>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td style="padding: 18px 20px; font-size: 13.5px; color: #1E293B; line-height: 1.65;">
-                          {resumen_html}
-                        </td>
-                      </tr>
-                    </table>
+                  <td style="padding: 12px 20px; background-color: #F8FAFC; border-bottom: 1px solid #E2E8F0;">
+                    <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.1px; color: #1E3A8A; font-weight: bold;">
+                      1. Introducción
+                    </div>
                   </td>
-
-                  <!-- Separador Horizontal Fluido -->
-                  <td class="col-spacer" width="2%" style="font-size: 0; line-height: 0;">&nbsp;</td>
-
-                  <!-- Columna Derecha: Dictamen de Cumplimiento y Vigencia -->
-                  <td class="col-stack" width="42%" valign="top" style="vertical-align: top;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #FFFFFF; border: 1px solid #DCE3EC; border-top: 3px solid {dictamen_borde}; border-bottom: 3px solid #CBD5E1;">
-                      <tr>
-                        <td style="padding: 12px 20px; background-color: {dictamen_fondo_header}; border-bottom: 1px solid #E2E8F0;">
-                          <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.1px; color: {dictamen_texto_header}; font-weight: bold;">
-                            Dictamen de Aplicabilidad
-                          </div>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td style="padding: 16px 20px; font-size: 13px; color: #334155; line-height: 1.6;">
-                          {justificacion_html}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td style="padding: 0 20px 18px 20px;">
-                          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: {plazo_caja_fondo}; border: 1px solid {plazo_caja_borde};">
-                            <tr>
-                              <td style="padding: 10px 14px; font-size: 12px; color: {plazo_caja_texto}; line-height: 1.45;">
-                                <strong style="text-transform: uppercase; font-size: 10.5px; letter-spacing: 0.8px;">Régimen de Plazo:</strong><br>
-                                {plazo_detalle_esc}
-                              </td>
-                            </tr>
-                          </table>
-                        </td>
-                      </tr>
-                    </table>
+                </tr>
+                <tr>
+                  <td style="padding: 18px 20px; font-size: 13.5px; color: #1E293B; line-height: 1.65;">
+                    {introduccion_html}
                   </td>
                 </tr>
               </table>
@@ -347,20 +318,20 @@ pub fn generar_html_ejecutivo(datos: &DatosCorreoNorma) -> String {
                 <tr><td height="18" style="height: 18px; font-size: 0; line-height: 0;">&nbsp;</td></tr>
               </table>
 
-              <!-- Tarjeta 3: Matriz de Departamentos Impactados -->
+              <!-- Sección 2: Áreas a las que se dirige -->
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #FFFFFF; border: 1px solid #DCE3EC; border-bottom: 3px solid #CBD5E1;">
                 <tr>
                   <td style="padding: 14px 20px; background-color: #F8FAFC; border-bottom: 1px solid #DCE3EC;">
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%;">
                       <tr>
                         <td valign="middle" style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.1px; color: #0F172A; font-weight: bold;">
-                          Matriz de Departamentos Impactados
+                          2. Áreas a las que se dirige
                         </td>
                         <td align="right" valign="middle">
                           <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="right">
                             <tr>
                               <td style="padding: 3px 9px; background-color: #E2E8F0; color: #334155; font-size: 10px; font-weight: bold; letter-spacing: 0.7px;">
-                                {etiqueta_conteo_deptos}
+                                {etiqueta_conteo_areas}
                               </td>
                             </tr>
                           </table>
@@ -377,10 +348,96 @@ pub fn generar_html_ejecutivo(datos: &DatosCorreoNorma) -> String {
                           Área / Unidad
                         </td>
                         <td width="72%" style="padding: 10px 18px; font-size: 10.5px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.9px; color: #F8FAFC;">
-                          Impacto Operativo Identificado
+                          Enfoque / Responsabilidad
                         </td>
                       </tr>
-                      {filas_deptos}
+                      {filas_areas}
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Espaciador compatible con Outlook MSO -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr><td height="18" style="height: 18px; font-size: 0; line-height: 0;">&nbsp;</td></tr>
+              </table>
+
+              <!-- Secciones 3 y 4: Rejilla Adaptativa de 2 Columnas (Novedades y Exigencias + Reiteraciones y Modificaciones) -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%;">
+                <tr>
+                  <!-- Columna Izquierda: Novedades y Exigencias -->
+                  <td class="col-stack" width="49%" valign="top" style="vertical-align: top;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #FFFFFF; border: 1px solid #DCE3EC; border-top: 3px solid #0F766E; border-bottom: 3px solid #CBD5E1;">
+                      <tr>
+                        <td style="padding: 12px 20px; background-color: #F0FDFA; border-bottom: 1px solid #CCFBF1;">
+                          <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.1px; color: #0F766E; font-weight: bold;">
+                            3. Novedades y Exigencias
+                          </div>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 16px 20px;">
+                          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%;">
+                            {filas_novedades}
+                          </table>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+
+                  <!-- Separador Horizontal Fluido -->
+                  <td class="col-spacer" width="2%" style="font-size: 0; line-height: 0;">&nbsp;</td>
+
+                  <!-- Columna Derecha: Reiteraciones y Modificaciones -->
+                  <td class="col-stack" width="49%" valign="top" style="vertical-align: top;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #FFFFFF; border: 1px solid #DCE3EC; border-top: 3px solid #B45309; border-bottom: 3px solid #CBD5E1;">
+                      <tr>
+                        <td style="padding: 12px 20px; background-color: #FFFBEB; border-bottom: 1px solid #FDE68A;">
+                          <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.1px; color: #92400E; font-weight: bold;">
+                            4. Reiteraciones y Modificaciones
+                          </div>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 16px 20px;">
+                          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%;">
+                            {filas_reiteraciones}
+                          </table>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Espaciador compatible con Outlook MSO -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr><td height="18" style="height: 18px; font-size: 0; line-height: 0;">&nbsp;</td></tr>
+              </table>
+
+              <!-- Sección 5: Informaciones relevantes, Gobernanza y Plazos -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #FFFFFF; border: 1px solid #DCE3EC; border-top: 3px solid {dictamen_borde}; border-bottom: 3px solid #CBD5E1;">
+                <tr>
+                  <td style="padding: 12px 20px; background-color: {dictamen_fondo_header}; border-bottom: 1px solid #E2E8F0;">
+                    <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.1px; color: {dictamen_texto_header}; font-weight: bold;">
+                      5. Informaciones Relevantes, Gobernanza y Plazos
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 18px 20px; font-size: 13.5px; color: #334155; line-height: 1.65;">
+                    {gobernanza_plazos_html}
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 0 20px 18px 20px;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: {plazo_caja_fondo}; border: 1px solid {plazo_caja_borde};">
+                      <tr>
+                        <td style="padding: 10px 14px; font-size: 12px; color: {plazo_caja_texto}; line-height: 1.45;">
+                          <strong style="text-transform: uppercase; font-size: 10.5px; letter-spacing: 0.8px;">Régimen de Plazo:</strong><br>
+                          {plazo_detalle_esc}
+                        </td>
+                      </tr>
                     </table>
                   </td>
                 </tr>
@@ -424,17 +481,19 @@ pub fn generar_html_ejecutivo(datos: &DatosCorreoNorma) -> String {
         plazo_kpi_color = plazo_kpi_color,
         plazo_corto_esc = plazo_corto_esc,
         asunto_html = asunto_html,
-        resumen_html = resumen_html,
+        introduccion_html = introduccion_html,
+        etiqueta_conteo_areas = etiqueta_conteo_areas,
+        filas_areas = filas_areas,
+        filas_novedades = filas_novedades,
+        filas_reiteraciones = filas_reiteraciones,
         dictamen_borde = tema.dictamen_borde,
         dictamen_fondo_header = tema.dictamen_fondo_header,
         dictamen_texto_header = tema.dictamen_texto_header,
-        justificacion_html = justificacion_html,
+        gobernanza_plazos_html = gobernanza_plazos_html,
         plazo_caja_fondo = plazo_caja_fondo,
         plazo_caja_borde = plazo_caja_borde,
         plazo_caja_texto = plazo_caja_texto,
         plazo_detalle_esc = plazo_detalle_esc,
-        etiqueta_conteo_deptos = etiqueta_conteo_deptos,
-        filas_deptos = filas_deptos,
         estatus_esc = estatus_esc,
         nota_adjunto_html = nota_adjunto_html,
     );
@@ -442,22 +501,22 @@ pub fn generar_html_ejecutivo(datos: &DatosCorreoNorma) -> String {
     html
 }
 
-fn construir_filas_departamentos(datos: &DatosCorreoNorma) -> String {
-    if datos.analisis.departamentos_impactados.is_empty() {
+fn construir_filas_areas(datos: &DatosCorreoNorma) -> String {
+    if datos.analisis.areas_dirigidas.is_empty() {
         return r#"<tr>
             <td colspan="2" style="padding: 18px 20px; background-color: #FFFFFF; color: #64748B; font-size: 13px; text-align: center; font-style: italic;">
-                No se identificaron unidades operativas con requerimientos de adecuación directa para esta disposición.
+                No se identificaron áreas destinatarias específicas para esta disposición.
             </td>
         </tr>"#
             .to_string();
     }
 
-    let mut buffer = String::with_capacity(datos.analisis.departamentos_impactados.len() * 480);
+    let mut buffer = String::with_capacity(datos.analisis.areas_dirigidas.len() * 480);
 
-    for (idx, depto) in datos.analisis.departamentos_impactados.iter().enumerate() {
+    for (idx, item) in datos.analisis.areas_dirigidas.iter().enumerate() {
         let fondo_fila = if idx % 2 == 0 { "#FFFFFF" } else { "#F8FAFC" };
-        let id_esc = escape_html(&depto.departamento_id);
-        let motivo_html = formatear_texto_html(&depto.motivo);
+        let area_esc = escape_html(&item.area);
+        let enfoque_html = formatear_texto_html(&item.enfoque);
 
         let _ = write!(
             buffer,
@@ -466,13 +525,55 @@ fn construir_filas_departamentos(datos: &DatosCorreoNorma) -> String {
                     <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                         <tr>
                             <td style="padding: 4px 10px; background-color: #EFF6FF; border: 1px solid #BFDBFE; color: #1E3A8A; font-size: 12px; font-weight: bold;">
-                                {id_esc}
+                                {area_esc}
                             </td>
                         </tr>
                     </table>
                 </td>
                 <td width="72%" valign="top" style="padding: 13px 18px; border-bottom: 1px solid #E2E8F0; color: #1E293B; font-size: 13px; line-height: 1.55; vertical-align: top;">
-                    {motivo_html}
+                    {enfoque_html}
+                </td>
+            </tr>"#
+        );
+    }
+
+    buffer
+}
+
+fn construir_lista_puntos(items: &[String], color_vineta: &str, mensaje_vacio: &str) -> String {
+    let validos: Vec<&str> = items
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    if validos.is_empty() {
+        return format!(
+            r#"<tr>
+                <td style="font-size: 13px; color: #64748B; font-style: italic; line-height: 1.55;">
+                    {}
+                </td>
+            </tr>"#,
+            escape_html(mensaje_vacio)
+        );
+    }
+
+    let mut buffer = String::with_capacity(validos.len() * 260);
+    for (idx, punto) in validos.iter().enumerate() {
+        let pad_bottom = if idx + 1 < validos.len() {
+            "10px"
+        } else {
+            "0"
+        };
+        let punto_html = formatear_texto_html(punto);
+        let _ = write!(
+            buffer,
+            r#"<tr>
+                <td width="16" valign="top" style="width: 16px; padding-bottom: {pad_bottom}; color: {color_vineta}; font-size: 14px; font-weight: bold; line-height: 1.5; vertical-align: top;">
+                    &#9642;
+                </td>
+                <td valign="top" style="padding-bottom: {pad_bottom}; font-size: 13px; color: #1E293B; line-height: 1.55; vertical-align: top;">
+                    {punto_html}
                 </td>
             </tr>"#
         );

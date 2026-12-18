@@ -30,3 +30,6 @@ windows = { version = "0.58", features = [
     "Win32_System_Variant",
     "Win32_Foundation",
 ]}
+
+[build-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }

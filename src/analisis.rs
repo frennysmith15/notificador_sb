@@ -7,19 +7,21 @@ use std::thread;
 use std::time::Duration;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DepartamentoImpactado {
-    pub departamento_id: String,
-    pub motivo: String,
+pub struct AreaDirigida {
+    pub area: String,
+    pub enfoque: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnalisisNormativo {
-    pub resumen_ejecutivo: String,
     pub aplica_a_aap: bool,
-    pub justificacion_aplicabilidad: String,
+    pub introduccion: String,
+    pub areas_dirigidas: Vec<AreaDirigida>,
+    pub novedades_exigencias: Vec<String>,
+    pub reiteraciones_modificaciones: Vec<String>,
+    pub informaciones_gobernanza_plazos: String,
     pub plazo_adecuacion_dias: Option<i32>,
     pub fecha_limite_adecuacion: Option<String>,
-    pub departamentos_impactados: Vec<DepartamentoImpactado>,
 }
 
 #[derive(Deserialize)]
@@ -62,8 +64,15 @@ pub fn analizar_norma_con_reintentos(
     let texto_recortado: String = texto_norma.chars().take(45_000).collect();
 
     let prompt = format!(
-        "Eres un oficial de cumplimiento regulatorio en República Dominicana.\n\
-         Analiza la siguiente disposición de la Superintendencia de Bancos (SB) y evalúa su impacto para una Asociación de Ahorros y Préstamos (AA&P).\n\n\
+        "Eres un especialista senior de cumplimiento regulatorio en República Dominicana.\n\
+         Analiza la siguiente disposición de la Superintendencia de Bancos (SB) desde la perspectiva de una Asociación de Ahorros y Préstamos (AA&P).\n\
+         En lugar de enfocar el análisis en una evaluación de impacto, estructúralo estrictamente en estos cinco ejes claros y accionables:\n\
+         1. introduccion: Contexto general de la disposición, propósito u objeto principal, alcance y si resulta aplicable a las AA&P (explicando brevemente la razón).\n\
+         2. areas_dirigidas: Áreas o unidades internas a las que se dirige la norma, indicando el nombre del área (`area`) y el rol, materia o responsabilidad específica que le corresponde atender (`enfoque`).\n\
+         3. novedades_exigencias: Lista puntual de los nuevos lineamientos, requisitos, obligaciones, controles o exigencias que introduce la disposición.\n\
+         4. reiteraciones_modificaciones: Lista puntual de disposiciones, circulares, instructivos o criterios previos que se reiteran, modifican, actualizan o derogan (si es una disposición totalmente nueva sin cambios a normas previas, indícalo claramente).\n\
+         5. informaciones_gobernanza_plazos: Informaciones relevantes adicionales, responsabilidades de gobernanza (Consejo de Directores, comités, alta gerencia, aprobaciones o reportes), entrada en vigencia, fechas clave y plazos de adecuación o remisión.\n\n\
+         Adicionalmente completa los campos estructurados `aplica_a_aap` (booleano), `plazo_adecuacion_dias` (entero o null) y `fecha_limite_adecuacion` (texto o null).\n\n\
          Código: {}\n\
          Asunto: {}\n\n\
          Texto de la norma:\n{}",
@@ -79,28 +88,38 @@ pub fn analizar_norma_con_reintentos(
             "responseSchema": {
                 "type": "OBJECT",
                 "properties": {
-                    "resumen_ejecutivo": { "type": "STRING" },
                     "aplica_a_aap": { "type": "BOOLEAN" },
-                    "justificacion_aplicabilidad": { "type": "STRING" },
-                    "plazo_adecuacion_dias": { "type": "INTEGER", "nullable": true },
-                    "fecha_limite_adecuacion": { "type": "STRING", "nullable": true },
-                    "departamentos_impactados": {
+                    "introduccion": { "type": "STRING" },
+                    "areas_dirigidas": {
                         "type": "ARRAY",
                         "items": {
                             "type": "OBJECT",
                             "properties": {
-                                "departamento_id": { "type": "STRING" },
-                                "motivo": { "type": "STRING" }
+                                "area": { "type": "STRING" },
+                                "enfoque": { "type": "STRING" }
                             },
-                            "required": ["departamento_id", "motivo"]
+                            "required": ["area", "enfoque"]
                         }
-                    }
+                    },
+                    "novedades_exigencias": {
+                        "type": "ARRAY",
+                        "items": { "type": "STRING" }
+                    },
+                    "reiteraciones_modificaciones": {
+                        "type": "ARRAY",
+                        "items": { "type": "STRING" }
+                    },
+                    "informaciones_gobernanza_plazos": { "type": "STRING" },
+                    "plazo_adecuacion_dias": { "type": "INTEGER", "nullable": true },
+                    "fecha_limite_adecuacion": { "type": "STRING", "nullable": true }
                 },
                 "required": [
-                    "resumen_ejecutivo",
                     "aplica_a_aap",
-                    "justificacion_aplicabilidad",
-                    "departamentos_impactados"
+                    "introduccion",
+                    "areas_dirigidas",
+                    "novedades_exigencias",
+                    "reiteraciones_modificaciones",
+                    "informaciones_gobernanza_plazos"
                 ]
             }
         }
@@ -147,26 +166,35 @@ pub fn analizar_norma_con_reintentos(
 }
 
 /// Recuperador local de contingencia cuando falla la conexión o cuota con GenAI.
-/// Construye un resumen extractivo directo del PDF y evalúa aplicabilidad, plazos y áreas por reglas de dominio.
+/// Construye un análisis extractivo directo del PDF orientado a los cinco ejes normativos.
 pub fn generar_analisis_contingencia(
     tipo_documento: &str,
     asunto: &str,
     texto_norma: &str,
 ) -> AnalisisNormativo {
-    let resumen_ejecutivo = extraer_resumen_local(tipo_documento, asunto, texto_norma);
-    let (aplica_a_aap, justificacion_aplicabilidad) =
-        evaluar_aplicabilidad_local(asunto, texto_norma);
+    let resumen_base = extraer_resumen_local(tipo_documento, asunto, texto_norma);
+    let (aplica_a_aap, nota_aplicabilidad) = evaluar_aplicabilidad_local(asunto, texto_norma);
+    let introduccion = format!("{resumen_base}\n\n{nota_aplicabilidad}");
+
     let (plazo_adecuacion_dias, fecha_limite_adecuacion) = extraer_plazos_locales(texto_norma);
-    let departamentos_impactados =
-        detectar_departamentos_locales(aplica_a_aap, asunto, texto_norma);
+    let areas_dirigidas = detectar_areas_dirigidas_locales(aplica_a_aap, asunto, texto_norma);
+    let novedades_exigencias = extraer_novedades_exigencias_locales(texto_norma);
+    let reiteraciones_modificaciones = extraer_reiteraciones_modificaciones_locales(texto_norma);
+    let informaciones_gobernanza_plazos = extraer_gobernanza_plazos_locales(
+        texto_norma,
+        plazo_adecuacion_dias,
+        fecha_limite_adecuacion.as_deref(),
+    );
 
     AnalisisNormativo {
-        resumen_ejecutivo,
         aplica_a_aap,
-        justificacion_aplicabilidad,
+        introduccion,
+        areas_dirigidas,
+        novedades_exigencias,
+        reiteraciones_modificaciones,
+        informaciones_gobernanza_plazos,
         plazo_adecuacion_dias,
         fecha_limite_adecuacion,
-        departamentos_impactados,
     }
 }
 
@@ -274,8 +302,10 @@ fn evaluar_aplicabilidad_local(asunto: &str, texto_norma: &str) -> (bool, String
     ];
 
     let menciona_aap_o_eif = menciones_aap.iter().any(|t| corpus.contains(t));
-    let menciona_solo_otras =
-        !menciona_aap_o_eif && menciones_exclusivas_otras.iter().any(|t| corpus.contains(t));
+    let menciona_solo_otras = !menciona_aap_o_eif
+        && menciones_exclusivas_otras
+            .iter()
+            .any(|t| corpus.contains(t));
 
     if menciona_aap_o_eif {
         (
@@ -330,11 +360,11 @@ fn extraer_plazos_locales(texto_norma: &str) -> (Option<i32>, Option<String>) {
     (dias, fecha_limite)
 }
 
-fn detectar_departamentos_locales(
+fn detectar_areas_dirigidas_locales(
     aplica_a_aap: bool,
     asunto: &str,
     texto_norma: &str,
-) -> Vec<DepartamentoImpactado> {
+) -> Vec<AreaDirigida> {
     if !aplica_a_aap {
         return Vec::new();
     }
@@ -353,7 +383,7 @@ fn detectar_departamentos_locales(
                 "financiamiento del terrorismo",
                 "uaf",
             ],
-            "Revisión de obligaciones regulatorias, políticas internas y controles de cumplimiento.",
+            "Seguimiento de obligaciones regulatorias, políticas internas y controles de cumplimiento.",
         ),
         (
             "Gestión Integral de Riesgos",
@@ -366,7 +396,7 @@ fn detectar_departamentos_locales(
                 "riesgo operacional",
                 "tasa de interés",
             ],
-            "Evaluación de impacto en modelos, límites prudenciales o metodologías de riesgo.",
+            "Alineación de modelos, límites prudenciales, metodologías y reportes de gestión de riesgos.",
         ),
         (
             "Tecnología y Seguridad (TI)",
@@ -380,7 +410,7 @@ fn detectar_departamentos_locales(
                 "nube",
                 "api",
             ],
-            "Verificación de requerimientos técnicos, arquitectura de sistemas o controles de ciberseguridad.",
+            "Atención a requerimientos técnicos, arquitectura de sistemas y controles de seguridad de la información.",
         ),
         (
             "Operaciones y Contabilidad",
@@ -393,7 +423,7 @@ fn detectar_departamentos_locales(
                 "comisiones",
                 "tarifario",
             ],
-            "Adecuación de reportes regulatorios, registros contables o procesos operativos.",
+            "Preparación y remisión de reportes regulatorios, registros contables y procesos operativos.",
         ),
         (
             "Negocios y Crédito",
@@ -405,7 +435,7 @@ fn detectar_departamentos_locales(
                 "tarjetas",
                 "deudores",
             ],
-            "Ajuste potencial en originación, productos activos/pasivos o condiciones comerciales.",
+            "Aplicación de lineamientos en originación, productos activos/pasivos y condiciones comerciales.",
         ),
         (
             "Legal y Protección al Usuario",
@@ -417,26 +447,163 @@ fn detectar_departamentos_locales(
                 "prousuario",
                 "reclamaciones",
             ],
-            "Revisión jurídica de contratos, gobierno corporativo o lineamientos de atención al usuario.",
+            "Revisión jurídica de contratos, gobierno corporativo y lineamientos de atención al usuario.",
         ),
     ];
 
-    let mut impactados = Vec::new();
-    for (depto, palabras, motivo) in reglas {
+    let mut areas = Vec::new();
+    for (area, palabras, enfoque) in reglas {
         if palabras.iter().any(|p| corpus.contains(p)) {
-            impactados.push(DepartamentoImpactado {
-                departamento_id: (*depto).to_string(),
-                motivo: (*motivo).to_string(),
+            areas.push(AreaDirigida {
+                area: (*area).to_string(),
+                enfoque: (*enfoque).to_string(),
             });
         }
     }
 
-    if impactados.is_empty() {
-        impactados.push(DepartamentoImpactado {
-            departamento_id: "Cumplimiento Regulatorio".to_string(),
-            motivo: "Evaluación inicial preventiva de alcance normativo (generada en modo contingencia local).".to_string(),
+    if areas.is_empty() {
+        areas.push(AreaDirigida {
+            area: "Cumplimiento Regulatorio".to_string(),
+            enfoque: "Evaluación inicial de alcance y direccionamiento interno (generada en modo contingencia local).".to_string(),
         });
     }
 
-    impactados
+    areas
+}
+
+fn extraer_lineas_por_claves(
+    texto_norma: &str,
+    claves: &[&str],
+    max_items: usize,
+) -> Vec<String> {
+    let muestra: String = texto_norma.chars().take(28_000).collect();
+    let mut resultados = Vec::with_capacity(max_items);
+
+    for linea in muestra.split("\n\n").flat_map(|b| b.lines()).map(str::trim) {
+        if resultados.len() >= max_items {
+            break;
+        }
+        let chars = linea.chars().count();
+        if chars < 55 {
+            continue;
+        }
+        let upper = linea.to_uppercase();
+        if upper.starts_with("SUPERINTENDENCIA DE BANCOS")
+            || upper.starts_with("PÁGINA ")
+            || upper.starts_with("PAGINA ")
+            || upper.contains("[REQUIERE OCR")
+        {
+            continue;
+        }
+
+        let low = linea.to_lowercase();
+        if claves.iter().any(|k| low.contains(k)) {
+            let texto_limpio = recortar_en_frase(linea, 320);
+            if !resultados.contains(&texto_limpio) {
+                resultados.push(texto_limpio);
+            }
+        }
+    }
+
+    resultados
+}
+
+fn extraer_novedades_exigencias_locales(texto_norma: &str) -> Vec<String> {
+    let claves = [
+        "deberán",
+        "deberan",
+        "se establece",
+        "establecer",
+        "exige",
+        "obligación",
+        "obligacion",
+        "requerimiento",
+        "lineamientos",
+        "remitir",
+        "implementar",
+        "dispone",
+    ];
+
+    let hallazgos = extraer_lineas_por_claves(texto_norma, &claves, 3);
+    if hallazgos.is_empty() {
+        vec![
+            "[Modo Contingencia Local] No se extrajeron exigencias específicas automáticamente; revisar el PDF adjunto mientras se completa el análisis con GenAI."
+                .to_string(),
+        ]
+    } else {
+        hallazgos
+    }
+}
+
+fn extraer_reiteraciones_modificaciones_locales(texto_norma: &str) -> Vec<String> {
+    let claves = [
+        "modifica",
+        "modificación",
+        "modificacion",
+        "deroga",
+        "sustituye",
+        "reitera",
+        "enmienda",
+        "deja sin efecto",
+        "actualiza",
+        "se mantiene",
+        "continúa vigente",
+        "continua vigente",
+    ];
+
+    let hallazgos = extraer_lineas_por_claves(texto_norma, &claves, 3);
+    if hallazgos.is_empty() {
+        vec![
+            "[Modo Contingencia Local] No se identificaron reiteraciones ni modificaciones expresas en la extracción preliminar."
+                .to_string(),
+        ]
+    } else {
+        hallazgos
+    }
+}
+
+fn extraer_gobernanza_plazos_locales(
+    texto_norma: &str,
+    plazo_dias: Option<i32>,
+    fecha_limite: Option<&str>,
+) -> String {
+    let claves_gobernanza = [
+        "consejo de directores",
+        "comité",
+        "comite",
+        "alta gerencia",
+        "aprobación",
+        "aprobacion",
+        "vigencia",
+        "entrada en vigor",
+        "entrará en vigencia",
+        "entrara en vigencia",
+        "incumplimiento",
+        "sanción",
+        "sancion",
+    ];
+
+    let hallazgos = extraer_lineas_por_claves(texto_norma, &claves_gobernanza, 2);
+    let resumen_plazo = match (plazo_dias, fecha_limite) {
+        (Some(dias), Some(fecha)) => {
+            format!("Plazo identificado: {dias} días (fecha límite estimada: {fecha}).")
+        }
+        (Some(dias), None) => format!("Plazo identificado: {dias} días."),
+        (None, Some(fecha)) => format!("Fecha límite identificada: {fecha}."),
+        (None, None) => {
+            "No se identificó un plazo numérico o fecha límite específica en la extracción local."
+                .to_string()
+        }
+    };
+
+    if hallazgos.is_empty() {
+        format!(
+            "[Modo Contingencia Local] {resumen_plazo} Se recomienda validar en el documento adjunto las responsabilidades de gobernanza, vigencia y posibles reportes al Consejo o comités."
+        )
+    } else {
+        format!(
+            "{}\n\n{resumen_plazo}",
+            hallazgos.join("\n\n")
+        )
+    }
 }

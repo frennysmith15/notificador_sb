@@ -102,15 +102,20 @@ fn guardar_clasificacion_db(
     analisis: &AnalisisNormativo,
     es_contingencia: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let deptos_json = serde_json::to_string(&analisis.departamentos_impactados)?;
+    let areas_dirigidas_json = serde_json::to_string(&analisis.areas_dirigidas)?;
+    let novedades_exigencias_json = serde_json::to_string(&analisis.novedades_exigencias)?;
+    let reiteraciones_modificaciones_json =
+        serde_json::to_string(&analisis.reiteraciones_modificaciones)?;
     let clasificacion = ClasificacionRegistro {
         documento_id,
-        resumen_ejecutivo: analisis.resumen_ejecutivo.clone(),
         aplica_a_aap: analisis.aplica_a_aap,
-        justificacion_clasificacion: analisis.justificacion_aplicabilidad.clone(),
+        introduccion: analisis.introduccion.clone(),
+        areas_dirigidas_json,
+        novedades_exigencias_json,
+        reiteraciones_modificaciones_json,
+        informaciones_gobernanza_plazos: analisis.informaciones_gobernanza_plazos.clone(),
         plazo_dias: analisis.plazo_adecuacion_dias,
         fecha_limite: analisis.fecha_limite_adecuacion.clone(),
-        departamentos_json: deptos_json,
         es_contingencia,
     };
     db.guardar_clasificacion(&clasificacion)?;
@@ -174,13 +179,17 @@ fn despachar_notificacion_outlook(
         None => format!("[Normativa SB] {codigo} - {sufijo_aplica}"),
     };
 
-    // Pon `true` en el último parámetro para abrir la vista previa en Outlook antes de enviar
+    // Leemos ENV la variable OUTLOOK_SOLO_MOSTRAR
+    let solo_mostrar = std::env::var("OUTLOOK_SOLO_MOSTRAR").is_ok_and(|v| {
+        let valor = v.trim();
+        valor.eq_ignore_ascii_case("true") || valor == "1"
+    });
     match crate::outlook::enviar_correo_outlook(
         &destinatarios,
         &asunto_correo,
         &html_correo,
         adjunto_disponible,
-        true,
+        solo_mostrar,
     ) {
         Ok(_) => db.registrar_bitacora(
             "INFO",
@@ -256,9 +265,11 @@ fn ejecutar_recuperador_genai(db: &BaseDatos, client: &Client) -> usize {
                     "RECUPERADOR",
                     Some(&item.codigo_oficial),
                     &format!(
-                        "Resumen IA recuperado exitosamente (aplica_a_aap={}, deptos={})",
+                        "Resumen IA recuperado exitosamente (aplica_a_aap={}, areas={}, novedades={}, modificaciones={})",
                         analisis.aplica_a_aap,
-                        analisis.departamentos_impactados.len()
+                        analisis.areas_dirigidas.len(),
+                        analisis.novedades_exigencias.len(),
+                        analisis.reiteraciones_modificaciones.len()
                     ),
                 );
 
@@ -576,7 +587,7 @@ pub fn ejecutar_watcher(db: &BaseDatos, pdf_dir: &Path) -> Result<(), Box<dyn st
                 "INFO",
                 "GENAI",
                 Some(&codigo),
-                "Evaluando aplicabilidad e impacto para AA&P con Gemini...",
+                "Analizando disposición normativa para AA&P con Gemini...",
             );
 
             match analizar_norma_con_reintentos(
@@ -592,9 +603,11 @@ pub fn ejecutar_watcher(db: &BaseDatos, pdf_dir: &Path) -> Result<(), Box<dyn st
                         "GENAI",
                         Some(&codigo),
                         &format!(
-                            "Clasificación GenAI completada (aplica_a_aap={}, deptos={}).",
+                            "Análisis GenAI completado (aplica_a_aap={}, areas={}, novedades={}, modificaciones={}).",
                             analisis.aplica_a_aap,
-                            analisis.departamentos_impactados.len()
+                            analisis.areas_dirigidas.len(),
+                            analisis.novedades_exigencias.len(),
+                            analisis.reiteraciones_modificaciones.len()
                         ),
                     );
 

@@ -14,12 +14,14 @@ pub struct NormaRegistro {
 
 pub struct ClasificacionRegistro {
     pub documento_id: i64,
-    pub resumen_ejecutivo: String,
     pub aplica_a_aap: bool,
-    pub justificacion_clasificacion: String,
+    pub introduccion: String,
+    pub areas_dirigidas_json: String,
+    pub novedades_exigencias_json: String,
+    pub reiteraciones_modificaciones_json: String,
+    pub informaciones_gobernanza_plazos: String,
     pub plazo_dias: Option<i32>,
     pub fecha_limite: Option<String>,
-    pub departamentos_json: String,
     pub es_contingencia: bool,
 }
 
@@ -71,6 +73,11 @@ impl BaseDatos {
                 plazo_dias INTEGER,
                 fecha_limite TEXT,
                 departamentos_impactados TEXT NOT NULL,
+                introduccion TEXT NOT NULL DEFAULT '',
+                areas_dirigidas TEXT NOT NULL DEFAULT '[]',
+                novedades_exigencias TEXT NOT NULL DEFAULT '[]',
+                reiteraciones_modificaciones TEXT NOT NULL DEFAULT '[]',
+                informaciones_gobernanza_plazos TEXT NOT NULL DEFAULT '',
                 es_contingencia INTEGER NOT NULL DEFAULT 0,
                 fecha_clasificacion DATETIME DEFAULT (datetime('now', 'localtime')),
                 FOREIGN KEY (documento_id) REFERENCES documentos_normativos(id) ON DELETE CASCADE
@@ -78,12 +85,38 @@ impl BaseDatos {
             [],
         )?;
 
-        // Migración suave por si `sb_monitor.db` ya existía sin la columna `es_contingencia`
-        if ! Self::columna_existe(&conn, "clasificacion_documental", "es_contingencia")? {
-            conn.execute(
+        // Migraciones suaves para bases `sb_monitor.db` creadas con esquemas previos
+        let migraciones = [
+            (
+                "es_contingencia",
                 "ALTER TABLE clasificacion_documental ADD COLUMN es_contingencia INTEGER NOT NULL DEFAULT 0",
-                [],
-            )?;
+            ),
+            (
+                "introduccion",
+                "ALTER TABLE clasificacion_documental ADD COLUMN introduccion TEXT NOT NULL DEFAULT ''",
+            ),
+            (
+                "areas_dirigidas",
+                "ALTER TABLE clasificacion_documental ADD COLUMN areas_dirigidas TEXT NOT NULL DEFAULT '[]'",
+            ),
+            (
+                "novedades_exigencias",
+                "ALTER TABLE clasificacion_documental ADD COLUMN novedades_exigencias TEXT NOT NULL DEFAULT '[]'",
+            ),
+            (
+                "reiteraciones_modificaciones",
+                "ALTER TABLE clasificacion_documental ADD COLUMN reiteraciones_modificaciones TEXT NOT NULL DEFAULT '[]'",
+            ),
+            (
+                "informaciones_gobernanza_plazos",
+                "ALTER TABLE clasificacion_documental ADD COLUMN informaciones_gobernanza_plazos TEXT NOT NULL DEFAULT ''",
+            ),
+        ];
+
+        for (columna, sql) in migraciones {
+            if !Self::columna_existe(&conn, "clasificacion_documental", columna)? {
+                conn.execute(sql, [])?;
+            }
         }
 
         // Tabla sencilla de bitácora para auditar todo el flujo operativo en `sb_monitor.db`
@@ -160,8 +193,10 @@ impl BaseDatos {
             "INSERT INTO clasificacion_documental (
                 documento_id, resumen_ejecutivo, aplica_a_aap,
                 justificacion_clasificacion, plazo_dias, fecha_limite,
-                departamentos_impactados, es_contingencia
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                departamentos_impactados, introduccion, areas_dirigidas,
+                novedades_exigencias, reiteraciones_modificaciones,
+                informaciones_gobernanza_plazos, es_contingencia
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
             ON CONFLICT(documento_id) DO UPDATE SET
                 resumen_ejecutivo = excluded.resumen_ejecutivo,
                 aplica_a_aap = excluded.aplica_a_aap,
@@ -169,16 +204,26 @@ impl BaseDatos {
                 plazo_dias = excluded.plazo_dias,
                 fecha_limite = excluded.fecha_limite,
                 departamentos_impactados = excluded.departamentos_impactados,
+                introduccion = excluded.introduccion,
+                areas_dirigidas = excluded.areas_dirigidas,
+                novedades_exigencias = excluded.novedades_exigencias,
+                reiteraciones_modificaciones = excluded.reiteraciones_modificaciones,
+                informaciones_gobernanza_plazos = excluded.informaciones_gobernanza_plazos,
                 es_contingencia = excluded.es_contingencia,
                 fecha_clasificacion = datetime('now', 'localtime')",
             params![
                 reg.documento_id,
-                reg.resumen_ejecutivo,
+                reg.introduccion,
                 if reg.aplica_a_aap { 1 } else { 0 },
-                reg.justificacion_clasificacion,
+                reg.informaciones_gobernanza_plazos,
                 reg.plazo_dias,
                 reg.fecha_limite,
-                reg.departamentos_json,
+                reg.areas_dirigidas_json,
+                reg.introduccion,
+                reg.areas_dirigidas_json,
+                reg.novedades_exigencias_json,
+                reg.reiteraciones_modificaciones_json,
+                reg.informaciones_gobernanza_plazos,
                 if reg.es_contingencia { 1 } else { 0 },
             ],
         )?;
